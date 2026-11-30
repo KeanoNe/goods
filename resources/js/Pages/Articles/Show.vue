@@ -381,6 +381,12 @@
                                 }})
                             </option>
                         </select>
+                        <p
+                            v-if="assignErrors.storage_location_id"
+                            class="mt-1 text-sm text-red-600"
+                        >
+                            {{ assignErrors.storage_location_id }}
+                        </p>
                     </div>
 
                     <div class="mb-4">
@@ -395,6 +401,12 @@
                             class="border border-gray-300 rounded-md p-2 w-full"
                             placeholder="Menge"
                         />
+                        <p
+                            v-if="assignErrors.quantity"
+                            class="mt-1 text-sm text-red-600"
+                        >
+                            {{ assignErrors.quantity }}
+                        </p>
                     </div>
 
                     <div class="flex justify-end space-x-3">
@@ -437,6 +449,12 @@
                             class="border border-gray-300 rounded-md p-2 w-full"
                             placeholder="Neue Bestandsmenge"
                         />
+                        <p
+                            v-if="correctionErrors.new_quantity"
+                            class="mt-1 text-sm text-red-600"
+                        >
+                            {{ correctionErrors.new_quantity }}
+                        </p>
                     </div>
 
                     <div class="mb-4">
@@ -593,6 +611,9 @@ const lineChartSeries = ref([{ name: "Bestand", data: lineChartData }]);
 const showDeleteModal = ref(false);
 const articleToDelete = ref(null);
 
+const assignErrors = ref({});
+const correctionErrors = ref({});
+
 const showAddLocationModal = ref(false);
 const newStorageLocationId = ref("");
 const newStorageQuantity = ref(0);
@@ -642,10 +663,14 @@ const assignStorageLocation = () => {
                 newStorageQuantity.value = 0;
                 closeAddLocationModal();
             },
+            onError: (errors) => {
+                assignErrors.value = errors;
+            },
         }
     );
 };
 const closeAddLocationModal = () => {
+    assignErrors.value = {};
     showAddLocationModal.value = false;
     newStorageLocationId.value = "";
     newStorageQuantity.value = 0;
@@ -673,6 +698,7 @@ const openCorrectionModal = (stock) => {
 };
 
 const closeCorrectionModal = () => {
+    correctionErrors.value = {};
     showCorrectionModal.value = false;
     correctionStock.value = null;
     correctionQuantity.value = null;
@@ -693,6 +719,9 @@ const submitCorrection = () => {
             {
                 onSuccess: () => {
                     closeCorrectionModal();
+                },
+                onError: (errors) => {
+                    correctionErrors.value = errors;
                 },
             }
         );

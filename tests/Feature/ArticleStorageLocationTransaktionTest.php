@@ -63,6 +63,26 @@ class ArticleStorageLocationTransaktionTest extends TestCase
         $this->assertDatabaseCount('stock_movements', 0);
     }
 
+    public function test_artikelseite_bietet_zugewiesene_lagerplaetze_nicht_erneut_an(): void
+    {
+        [$article, $zugewiesen] = $this->zuordnungMitBestand(5);
+        $frei = StorageLocation::factory()->create();
+
+        $this->get(route('articles.show', $article))
+            ->assertInertia(fn ($page) => $page
+                ->has('availableStorageLocations', 1)
+                ->where('availableStorageLocations.0.id', $frei->id));
+    }
+
+    public function test_korrektur_ohne_menge_liefert_validierungsfehler(): void
+    {
+        [$article, $location] = $this->zuordnungMitBestand(40);
+
+        $this->post(route('articles.storage-locations.correction', [$article, $location]), [
+            'new_quantity' => '',
+        ])->assertSessionHasErrors('new_quantity');
+    }
+
     public function test_korrektur_ohne_mengenaenderung_schreibt_keine_buchung(): void
     {
         [$article, $location] = $this->zuordnungMitBestand(40);

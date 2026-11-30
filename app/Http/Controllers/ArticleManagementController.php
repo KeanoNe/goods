@@ -152,7 +152,10 @@ class ArticleManagementController extends Controller
                 ])
                 ->latest()
                 ->paginate(10),
-            'availableStorageLocations' => StorageLocation::with('shelf.rack.warehouse')->get(),
+            // Bereits zugewiesene Lagerplätze nicht erneut anbieten.
+            'availableStorageLocations' => StorageLocation::with('shelf.rack.warehouse')
+                ->whereNotIn('id', $article->stocks()->select('storage_location_id'))
+                ->get(),
             'availableSuppliers' => Supplier::orderBy('name')->get(['id', 'name']),
             'dailyChanges' => $dailyChanges,
             'cumulativeStockData' => $cumulativeStockData,
