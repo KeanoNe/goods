@@ -328,6 +328,12 @@
                                         class="px-6 py-4 whitespace-nowrap text-sm text-gray-900"
                                     >
                                         {{ movement.user.name }}
+                                        <span
+                                            v-if="movement.mcp_client"
+                                            class="block text-xs text-gray-500"
+                                        >
+                                            per KI ({{ movement.mcp_client }})
+                                        </span>
                                     </td>
                                 </tr>
                                 <tr v-if="stockMovements.data.length === 0">

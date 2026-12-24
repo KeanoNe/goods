@@ -32,4 +32,19 @@ class StorageLocation extends Model
     {
         return $this->belongsToMany(Article::class, 'stocks');
     }
+
+    /**
+     * Vollständiger Name vom Lager bis zum Platz.
+     *
+     * Vorher shelf.rack.warehouse laden. Gelöschte Ebenen entfallen.
+     */
+    public function pfad(): string
+    {
+        return collect([
+            $this->shelf?->rack?->warehouse?->name,
+            $this->shelf?->rack?->name,
+            $this->shelf?->name,
+            $this->name,
+        ])->filter()->implode(' - ');
+    }
 }

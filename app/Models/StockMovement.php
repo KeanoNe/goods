@@ -21,7 +21,14 @@ class StockMovement extends Model
         'type', // 'in', 'out', 'transfer', 'correction'
         'notes',
         'user_id',
+        'mcp_client', // KI-Anwendung, leer bei Buchung in der Weboberfläche
+        'idempotency_key',
     ];
+
+    /**
+     * Der Vorgangsschlüssel ist nur für die Doppelbuchungsprüfung da.
+     */
+    protected $hidden = ['idempotency_key'];
 
     public function article()
     {
