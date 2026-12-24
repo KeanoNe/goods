@@ -5,6 +5,7 @@ use App\Http\Controllers\ArticleStorageLocationController;
 use App\Http\Controllers\ArticleSupplierController;
 use App\Http\Controllers\BalanceReportController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\McpVerbindungController;
 use App\Http\Controllers\RackManagementController;
 use App\Http\Controllers\ShelfManagementController;
 use App\Http\Controllers\StockMovementController;
@@ -175,4 +176,8 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::get('/balance', [BalanceReportController::class, 'index'])->name('balance.index');
         Route::get('/balance/export', [BalanceReportController::class, 'export'])->name('balance.export');
     });
+});
+
+Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified'])->group(function () {
+    Route::delete('/mcp-verbindungen/{client}', [McpVerbindungController::class, 'destroy'])->name('mcp-verbindungen.destroy');
 });

@@ -36,7 +36,7 @@ Quer dazu:
 - `Stock` — Pivot zwischen `Article` und `StorageLocation` mit `quantity`; unique auf `(article_id, storage_location_id)`. Kein Soft-Delete.
 - `StockMovement` — unveränderliches Bewegungsjournal (`type`: `in`/`out`/`transfer`/`correction`, `from_storage_location_id`/`to_storage_location_id`, `user_id`). Kein Soft-Delete.
 
-Wichtig: Der Bestand wird **redundant** geführt — `stocks.quantity` ist der aktuelle Stand, `stock_movements` die Historie. Jede Bestandsänderung muss beides schreiben, in einer `DB::transaction()` (Vorbild: `StockMovementController::update()`). `Article::getTotalQuantityAttribute()` ist ein `$appends`-Accessor, der pro Zugriff eine eigene Query absetzt — bei Listen vorher `withSum('stocks', 'quantity')` nutzen.
+Wichtig: Der Bestand wird **redundant** geführt — `stocks.quantity` ist der aktuelle Stand, `stock_movements` die Historie. Jede Bestandsänderung muss beides schreiben, in einer `DB::transaction()`. Zugänge, Abgänge und Korrekturen laufen deshalb ausschließlich über `BestandsbuchungService` (genutzt von `StockMovementController`, `ArticleStorageLocationController::correction()` und dem MCP-Server). `Article::getTotalQuantityAttribute()` ist ein `$appends`-Accessor, der pro Zugriff eine eigene Query absetzt — bei Listen vorher `withSum('stocks', 'quantity')` nutzen.
 
 Eine Lagerplatz-Zuordnung wird beim Entfernen nicht mehr stillschweigend gelöscht: ein vorhandener Restbestand wird zuvor als Abgang gebucht (`type = 'out'`, Notiz „Lagerplatz-Zuordnung entfernt“), erst danach verschwindet die `stocks`-Zeile.
 
@@ -75,6 +75,18 @@ Zwei bekannte Defekte in `routes/web.php`, die beim Arbeiten dort auffallen: `Ro
 
 Im Frontend werden URLs über Ziggy erzeugt (`route('warehouses.index')`, global via `ZiggyVue` in `resources/js/app.js`).
 
+## MCP-Server (Claude und ChatGPT)
+
+`routes/ai.php` stellt unter `/mcp` einen MCP-Server bereit (`laravel/mcp`, `app/Mcp/`). Claude und ChatGPT melden sich per OAuth über `laravel/passport` an (Guard `api`) und handeln immer im Namen eines goods-Benutzers.
+
+- Der KI-Zugang je Benutzer steht in `users.mcp_access` (Enum `McpZugriff`: `none`, `read`, `write`), Standard ist `none`. Gesetzt wird er nur per `php artisan mcp:zugriff <email> <stufe>`. Die Spalte ist absichtlich nicht `fillable`. `PruefeMcpZugriff` prüft bei jedem Aufruf.
+- Schreibende Werkzeuge nutzen den Trait `BuchtBestand` und sind ohne Stufe `write` weder sichtbar noch aufrufbar. Jeder Buchungsaufruf braucht eine `vorgangs_id` (UUID), gespeichert als `stock_movements.idempotency_key`. Wiederholungen buchen dadurch nicht doppelt. `stock_movements.mcp_client` nennt die KI-Anwendung und ist bei manuellen Buchungen leer.
+- Werkzeuge geben keine Mitarbeiternamen, Notizen oder Kontaktdaten von Lieferanten aus. Stammdaten ändern und löschen ist über MCP nicht vorgesehen.
+- `config/mcp.php` erlaubt als Rücksprungziel nur `claude.ai` und `chatgpt.com`. Kein `*` eintragen.
+- `User` nutzt `HasApiTokens` von Passport, nicht von Sanctum. Beide zusammen führen zu einem TypeError, `auth:sanctum` funktioniert für die Sitzung auch ohne den Sanctum-Trait.
+- `/oauth/authorize` ist eine Blade-Seite außerhalb der SPA. `SeiteVollstaendigLaden` sorgt dafür, dass Inertia sie nach dem Login nicht in einem Overlay zeigt.
+- Passport braucht ein Schlüsselpaar: `php artisan passport:keys` oder `PASSPORT_PRIVATE_KEY` und `PASSPORT_PUBLIC_KEY`. Beim Deployment `storage/*.key` nie überschreiben, sonst verlieren alle Verbindungen ihren Zugang. Tests erzeugen über `Tests\Concerns\NutztPassport` eigene Schlüssel.
+
 ## Frontend-Struktur
 
 - `resources/js/Layouts/AppLayout.vue` — eingeloggter Bereich; `WebLayout.vue` — öffentliche Seiten (Welcome, Impressum, PrivacyPolicy).
@@ -99,7 +111,7 @@ Jetstream (Inertia-Stack) + Fortify. Beachten, was in der Config **abgeschaltet*
 
 ## Tests
 
-Neben den Jetstream-Standardtests decken `StorageLocationQrCodeTest` den QR-Endpunkt und `InertiaSeitenSmokeTest` alle Inertia-Seiten auf Statuscode und Komponente ab.
+Neben den Jetstream-Standardtests decken `tests/Feature/Mcp/` den MCP-Server samt OAuth-Ablauf, `StorageLocationQrCodeTest` den QR-Endpunkt und `InertiaSeitenSmokeTest` alle Inertia-Seiten auf Statuscode und Komponente ab.
 
 Factories gibt es für `User`, `Warehouse`, `Rack`, `Shelf` und `StorageLocation`. Für `Article`, `Stock` und `StockMovement` fehlen sie noch — beim Testen dieser Modelle zuerst anlegen (`php artisan make:factory --no-interaction`).
 
@@ -107,7 +119,7 @@ Tests laufen über `phpunit.xml` fest gegen die MySQL-Datenbank `goods_test`; di
 
 ## Hinweis zu den Boost-Guidelines unten
 
-Der folgende Block wird von `php artisan boost:install` generiert und ist teilweise veraltet. Tatsächlich installiert sind: **Laravel 13.32** (nicht 11), **PHPUnit 13** (nicht 11), **Jetstream 5.5 + Fortify 1.39**, PHP 8.5, **Inertia 3** (`inertiajs/inertia-laravel` 3.3 und `@inertiajs/vue3` 3.7 — die Hinweise zu Inertia v1/v2 weiter unten sind überholt), **Tailwind 4** (CSS-first konfiguriert in `resources/css/app.css`, es gibt keine `tailwind.config.js` mehr), **Vite 8** (Rolldown-basiert), Vue 3. Bei Widersprüchen gelten `composer.json`/`composer.lock`. Der MCP-Server `laravel-boost` ist in `.mcp.json` konfiguriert, war zuletzt aber nicht erreichbar — dann auf `php artisan`-Befehle direkt ausweichen.
+Der folgende Block wird von `php artisan boost:install` generiert und ist teilweise veraltet. Tatsächlich installiert sind: **Laravel 13.49** (nicht 11), **PHPUnit 13** (nicht 11), **Jetstream 5.6 + Fortify 1.45**, PHP 8.5, **Inertia 3** (`inertiajs/inertia-laravel` 3.8 und `@inertiajs/vue3` 3.7 — die Hinweise zu Inertia v1/v2 weiter unten sind überholt), **Tailwind 4** (CSS-first konfiguriert in `resources/css/app.css`, es gibt keine `tailwind.config.js` mehr), **Vite 8** (Rolldown-basiert), Vue 3. Bei Widersprüchen gelten `composer.json`/`composer.lock`. Der MCP-Server `laravel-boost` ist in `.mcp.json` konfiguriert, war zuletzt aber nicht erreichbar — dann auf `php artisan`-Befehle direkt ausweichen.
 
 ---
 
